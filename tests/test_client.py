@@ -201,6 +201,53 @@ class TruthSocialClientTests(unittest.TestCase):
             ],
         )
 
+    def test_discovers_backtick_credentials_in_modulepreload_chunk(self):
+        # Shape of the live web client since Dec 2026: a Vite entry module,
+        # the pair in a modulepreload chunk, literals quoted with backticks.
+        requested_paths = []
+        chunk = (
+            "const R={client_id:L.VITE_OAUTH_CLIENT_ID||"
+            f"`{WEB_CLIENT_ID}`,client_secret:L.VITE_OAUTH_CLIENT_SECRET||"
+            f"`{WEB_CLIENT_SECRET}`,redirect_uri:`urn:ietf:wg:oauth:2.0:oob`}};"
+        )
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requested_paths.append(request.url.path)
+            if request.url.path == "/":
+                return httpx.Response(
+                    200,
+                    html=(
+                        '<script type="module" crossorigin '
+                        'src="/assets/index.js"></script>'
+                        '<link rel="modulepreload" crossorigin '
+                        'href="/assets/core.js">'
+                        '<link rel="modulepreload" crossorigin '
+                        'href="/assets/sessions.js">'
+                        '<link rel="stylesheet" href="/assets/index.css">'
+                        '<link rel="modulepreload" '
+                        'href="https://cdn.example/ignored.js">'
+                    ),
+                )
+            if request.url.path == "/assets/sessions.js":
+                return httpx.Response(200, text=chunk)
+            if request.url.path in ("/assets/index.js", "/assets/core.js"):
+                return httpx.Response(200, text="const app = {};")
+            self.fail(f"unexpected request: {request.url}")
+
+        client = self.make_client(handler)
+        credentials = client.discover_web_app_credentials()
+
+        self.assertEqual(credentials.client_id, WEB_CLIENT_ID)
+        self.assertEqual(credentials.client_secret, WEB_CLIENT_SECRET)
+        self.assertEqual(
+            credentials.source_url,
+            "https://truthsocial.com/assets/sessions.js",
+        )
+        self.assertEqual(
+            requested_paths,
+            ["/", "/assets/index.js", "/assets/core.js", "/assets/sessions.js"],
+        )
+
     def test_login_with_web_app_discovers_then_uses_current_pair(self):
         requested_paths = []
 
