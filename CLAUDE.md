@@ -89,7 +89,9 @@ add new public names there.
 ### Credential discovery
 
 `TruthSocialClient.discover_web_app_credentials()` scrapes the live web client:
-parse homepage `<script src>` tags with `_ScriptSourceParser`, keep only
+parse homepage `<script src>` and `<link rel="modulepreload" href>` tags
+with `_ScriptSourceParser` (the pair lives in a preloaded Vite chunk, quoted
+with backticks, not in the entry script), keep only
 same-origin URLs, stream each bundle under byte caps
 (`_MAX_DISCOVERY_*` constants), and regex for OAuth pairs. It deliberately
 fails closed — cross-origin URLs, redirects, oversized responses, zero

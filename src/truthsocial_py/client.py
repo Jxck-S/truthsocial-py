@@ -61,16 +61,21 @@ DEFAULT_MFA_CHALLENGE_TYPE = "totp"
 _MAX_DISCOVERY_HTML_BYTES = 1_000_000
 _MAX_DISCOVERY_SCRIPT_BYTES = 4_000_000
 _MAX_DISCOVERY_TOTAL_SCRIPT_BYTES = 12_000_000
-_MAX_DISCOVERY_SCRIPTS = 8
+# The web client is a code-split Vite build: the homepage names one entry
+# module plus dozens of <link rel="modulepreload"> chunks (~60 in Dec 2026),
+# and the OAuth pair lives in one of the chunks, not the entry.
+_MAX_DISCOVERY_SCRIPTS = 128
+# Minified output quotes these literals with ", ' or a template-literal
+# backtick (Vite/rolldown emits `...` as of Dec 2026).
 _OAUTH_CREDENTIALS_PATTERN = re.compile(
-    r"""["']?client_id["']?\s*:\s*"""
-    r"""(?:[^,]{0,160}?\|\|\s*)?["']"""
-    r"""(?P<client_id>[A-Za-z0-9._~+\-/=]{20,256})["']\s*,\s*"""
-    r"""["']?client_secret["']?\s*:\s*"""
-    r"""(?:[^,]{0,160}?\|\|\s*)?["']"""
-    r"""(?P<client_secret>[A-Za-z0-9._~+\-/=]{20,256})["']\s*,\s*"""
-    r"""["']?redirect_uri["']?\s*:\s*"""
-    r"""["']urn:ietf:wg:oauth:2\.0:oob["']"""
+    r"""["'`]?client_id["'`]?\s*:\s*"""
+    r"""(?:[^,]{0,160}?\|\|\s*)?["'`]"""
+    r"""(?P<client_id>[A-Za-z0-9._~+\-/=]{20,256})["'`]\s*,\s*"""
+    r"""["'`]?client_secret["'`]?\s*:\s*"""
+    r"""(?:[^,]{0,160}?\|\|\s*)?["'`]"""
+    r"""(?P<client_secret>[A-Za-z0-9._~+\-/=]{20,256})["'`]\s*,\s*"""
+    r"""["'`]?redirect_uri["'`]?\s*:\s*"""
+    r"""["'`]urn:ietf:wg:oauth:2\.0:oob["'`]"""
 )
 
 
@@ -84,16 +89,16 @@ class _ScriptSourceParser(HTMLParser):
         tag: str,
         attrs: list[tuple[str, str | None]],
     ) -> None:
-        if tag.lower() != "script":
+        tag = tag.lower()
+        values = {name.lower(): value for name, value in attrs if value}
+        if tag == "script":
+            source = values.get("src")
+        elif tag == "link" and "modulepreload" in (
+            values.get("rel") or ""
+        ).lower().split():
+            source = values.get("href")
+        else:
             return
-        source = next(
-            (
-                value
-                for name, value in attrs
-                if name.lower() == "src" and value
-            ),
-            None,
-        )
         if source:
             self.sources.append(source)
 
